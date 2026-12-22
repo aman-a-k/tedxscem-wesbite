@@ -173,9 +173,9 @@ html:not(.live) .who{display:grid;grid-template-columns:minmax(0,300px) minmax(0
 .is{font:600 18px/1.4 Bric,system-ui,sans-serif!important;letter-spacing:0!important}.roll li p+p{margin-top:8px;max-width:38em}
 .roll li[id]{scroll-margin-top:80px}
 
-/* while the 3D loads, the first screen already shows its words, in the same place */
+/* if the 3D takes a moment to load, the first screen shows its words, in the same place */
 .wait #paper{opacity:0}
 .live .start h1{position:absolute;inset:auto 0 calc(100% + 7svh);width:auto;height:auto;clip-path:none;text-align:center;text-transform:uppercase;font-size:min(12.4vw,15svh);line-height:1;opacity:0;transition:opacity .35s;pointer-events:none}
-.wait .start h1{opacity:1}.start h1 span:not(.sr){display:block}.start h1 b{font-weight:400;color:var(--red)}
+.wait .start h1{animation:title .3s .9s both}@keyframes title{to{opacity:1}}.start h1 span:not(.sr){display:block}.start h1 b{font-weight:400;color:var(--red)}
 @media(max-aspect-ratio:9/10){.live .start h1{bottom:calc(100% + 17svh)}}
 .lead .datum p{margin-top:8px}
