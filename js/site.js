@@ -17,6 +17,30 @@ $$('[data-copy]').forEach(b => b.addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy address'; }, 1800); } catch { b.textContent = b.dataset.copy; }
 }));
 
+/* ---- every other part of the page: things drop in, unfold and settle once, as they come into view ---- */
+function split(h) {   // a heading becomes words that can move on their own. Screen readers still read it as one line
+  if (h.matches('.sr') || h.querySelector('*')) return [];
+  const words = h.textContent.trim().split(/ +/); h.textContent = '';
+  return words.map((w, i) => { if (i) h.append(' '); const s = document.createElement('span'); s.className = 'w'; s.textContent = w; h.append(s); return s; });
+}
+function arrive() {
+  const settle = m => { m.classList.remove('up', 'drop', 'fold', 'in'); m.style.animationDelay = ''; };
+  const look = new IntersectionObserver(es => {
+    for (const e of es) if (e.isIntersecting) { look.unobserve(e.target); for (const m of e.target.moves) { m.classList.add('in'); m.addEventListener('animationend', x => { if (x.target === m) settle(m); }); } }
+  }, { rootMargin: '9999px 0px -9% 0px' });
+  const add = (el, list, kind, gap = 70) => {
+    if (!list.length || el.getBoundingClientRect().top < innerHeight) return;
+    list.forEach((m, i) => { m.classList.add(kind); m.style.animationDelay = `${Math.min(i * gap, 700)}ms`; });
+    (el.moves ||= []).push(...list); look.observe(el);
+  };
+  $$('.text h2, main>section:not(.tall):not(.red) h2, .half h1, .half h2').forEach(h => { if (h.getBoundingClientRect().top >= innerHeight) add(h, split(h), 'drop', 65); });
+  $$('.join').forEach(u => add(u, [...u.children], 'fold', 130));
+  $$('.faq, .roll, .plain, .watch, .day, .half dl, .cols, tbody, footer nav, .legal .wrap').forEach(u => add(u, [...u.children].filter(c => !c.matches('.mark, h1')), 'up'));
+  $$('.split>div:not(.faq), .half').forEach(u => $$(':scope>p, :scope>h3, :scope>a', u).forEach(e => add(e, [e], 'up')));
+  $$('.address, .wide, .big, footer .logo, footer .wrap>p').forEach(e => add(e, [e], 'up'));
+}
+if (!still) { root.classList.add('moves'); arrive(); }
+
 let gl;
 if (!still) try { gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); } catch {}
 if (gl) start();
@@ -26,13 +50,13 @@ async function start() {
   const cv = gl.domElement; cv.id = 'paper'; cv.setAttribute('aria-hidden', 'true'); document.body.prepend(cv);
   await Promise.all(['100px Dela', '600 40px Bric'].map(f => document.fonts.load(f))).catch(() => {});
   gl.outputColorSpace = THREE.LinearSRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.autoClear = false; gl.setClearColor(0, 1);
-  let vw = 0, vh = 0, lv = 0, H = 1, q = 1.5, Y = scrollY, last = 0, slow = 0, n = 0, warm = 0, on = false, shown = true, dry = false, goal = null, at = 0, rt;
+  let vw = 0, vh = 0, lv = 0, H = 1, q = 1.5, Y = scrollY, last = 0, slow = 0, warm = 0, on = false, shown = true, dry = false, goal = null, at = 0, pull = 0, rt;
   try { q = +sessionStorage.q || q; } catch {}
   const ptr = { x: 0, y: 0, sx: 0, sy: 0, on: 0 }, bar = $('#progress');
   const items = $$('[data-scene]').map(el => ({ el, s: SCENES[el.dataset.scene](el, gl), beats: [], ease: el.dataset.scene === 'speakers' ? .012 : .03, from: (el.dataset.part || '0,1').split(',').map(Number) }));
   items.forEach(it => {
     $$('[data-who]', it.el).forEach((a, k) => { a.dataset.at = it.s.at(k).join(); });
-    it.beats = $$('.beat', it.el).map(el => ({ el, at: el.dataset.at.split(',').map(Number) }));
+    it.beats = $$('.beat', it.el).map(el => ({ el, at: el.dataset.at.split(',').map(Number), bits: el.dataset.at.startsWith('0,') ? [] : el.matches('.who') ? [...el.children].filter(e => e.tagName !== 'IMG') : el.matches('.names') ? [...el.children] : $$('h2,h3', el).flatMap(split) }));
   });
   // the part of the screen that the words of a scene leave free
   function free(it, w, h) {
@@ -45,16 +69,19 @@ async function start() {
   // sizes are read only when something changes size, never while scrolling
   function measure() {
     const w = root.clientWidth, h = $('.stage')?.clientHeight || innerHeight; vw = w; vh = h; lv = Math.max(h, cv.clientHeight + BAR); H = root.scrollHeight;
-    gl.setPixelRatio(Math.min(devicePixelRatio, q)); gl.setSize(w, lv - BAR, false);
+    gl.setPixelRatio(Math.min(devicePixelRatio, q, Math.sqrt(2.6e6 / (w * lv))));   // a very large screen draws no more dots than a laptop
+    gl.setSize(w, lv - BAR, false);
     items.forEach(it => { const b = it.el.getBoundingClientRect(); it.top = b.top + scrollY; it.h = b.height; it.s.cam.aspect = w / h; it.s.size(w, h, free(it, w, h)); });
     on = true;
   }
 
   function words(it, p) {
-    for (const { el, at: [a, z] } of it.beats) {
+    for (const { el, at: [a, z], bits } of it.beats) {
       const k = (a <= 0 ? 1 : smooth(a, a + it.ease, p)) * (z >= 1 ? 1 : 1 - smooth(z - it.ease, z, p)), d = p < a + it.ease ? 1 : -1;
       css(el, 'opacity', k.toFixed(3)); css(el, 'visibility', k < .01 ? 'hidden' : 'visible');
-      css(el, 'transform', k > .999 ? 'none' : `translate3d(0,${((1 - k) * d * 30).toFixed(1)}px,0)`);
+      css(el, 'transform', k > .999 || (bits.length && d > 0) ? 'none' : `translate3d(0,${((1 - k) * d * 30).toFixed(1)}px,0)`);
+      // the words drop in one after another, and settle like the big letters
+      if (bits.length && k > .01) for (let i = 0, n = bits.length; i < n; i++) { const q = clamp((p - a) / it.ease * .62 - i / n * .75), e = 1 - (1 - q) ** 3; css(bits[i], 'opacity', Math.min(1, q * 2).toFixed(2)); css(bits[i], 'transform', q >= 1 ? 'none' : `translate3d(0,${((1 - e) * -38).toFixed(1)}px,0) rotate(${((1 - e) * (i % 2 ? 7 : -7)).toFixed(2)}deg)`); }
     }
   }
 
@@ -79,26 +106,43 @@ async function start() {
   }
 
   function step(dt, now) {
-    Y = Math.abs(Y - scrollY) > vh * 2.5 ? scrollY : mix(Y, scrollY, 1 - Math.exp(-dt * 13)); if (Math.abs(Y - scrollY) < .05) Y = scrollY;
+    if (goal !== null) Y = at;   // the wheel is already eased, so the 3D follows it exactly
+    else { Y = Math.abs(Y - scrollY) > vh * 2.5 ? scrollY : mix(Y, scrollY, 1 - Math.exp(-dt * 13)); if (Math.abs(Y - scrollY) < .05) Y = scrollY; }
     const k = 1 - Math.exp(-dt * 6); ptr.sx = mix(ptr.sx, ptr.x * ptr.on, k); ptr.sy = mix(ptr.sy, ptr.y * ptr.on, k);
     draw(now / 1000, dt);
   }
+  // each scene is drawn once, out of sight, soon after the page opens, so its first real frame does not stutter
+  const soon = [], tiny = new THREE.WebGLRenderTarget(4, 4);
   function tick(now) {
     requestAnimationFrame(tick); if (document.hidden || !on) { last = 0; return; }
     const gap = last ? now - last : 16.7, dt = Math.min(.05, gap / 1000); last = now;
     if (goal !== null) {
       if (Math.abs(scrollY - at) > 3) goal = null;
-      else { at = mix(at, goal, 1 - Math.exp(-dt * 10)); if (Math.abs(goal - at) < .4) at = goal; scrollTo({ top: at, behavior: 'instant' }); if (at === goal) goal = null; }
+      else {   // a soft spring: it starts gently, glides, and never overshoots
+        const w = 13, x = at - goal, a = (pull + w * x) * dt, e = Math.exp(-w * dt); at = goal + (x + a) * e; pull = (pull - w * a) * e;
+        const done = Math.abs(goal - at) < .3 && Math.abs(pull) < 8; if (done) at = goal; scrollTo({ top: at, behavior: 'instant' }); if (done) { step(dt, now); goal = null; pull = 0; return; }
+      }
     }
+    if (soon.length) { const { s, top, h } = soon.shift(); if (top > scrollY + lv || top + h < scrollY) { s.frame(0, now / 1000, .016, ptr); gl.setRenderTarget(tiny); gl.render(s.scene, s.cam); gl.setRenderTarget(null); } }
     step(dt, now);
-    // on a slow device, draw fewer pixels rather than fewer frames
-    if (++warm > 60 && gap < 250) { slow += gap; if (++n === 40) { if (slow / 40 > 21 && q > .8) { q = Math.max(.75, q * .8); try { sessionStorage.q = q; } catch {} measure(); step(0, now); } slow = n = 0; } }
+    if (gap < 250) tune(gap, now);
+  }
+
+  // on a slow device, draw fewer dots rather than fewer frames. If that does not help, the device limits its own speed, so go back to sharp
+  const best = q; let gaps = [], before = 0, tries = 0;
+  function tune(gap, now) {
+    if (++warm < 45 || soon.length || tries > 6) return; gaps.push(gap); if (gaps.length < 24) return;
+    const mid = gaps.sort((a, b) => a - b)[12]; gaps = [];
+    if (before && mid > before * .93 && ++slow === 2) { q = best; tries = 9; }
+    else if (mid > 19.5 && q > .75) { before = mid; tries++; q = Math.max(.75, Math.min(q, gl.getPixelRatio()) * .82); }
+    else { before = 0; return; }
+    try { sessionStorage.q = q; } catch {} measure(); step(0, now);
   }
 
   if (fine) {
     addEventListener('wheel', e => {
       if (e.ctrlKey || e.metaKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || root.classList.contains('open')) return;
-      e.preventDefault(); if (goal === null) goal = at = scrollY;
+      e.preventDefault(); if (goal === null) { goal = at = scrollY; pull = 0; }
       goal = clamp(goal + clamp(e.deltaY * (e.deltaMode === 1 ? 36 : e.deltaMode === 2 ? vh : 1), -vh, vh), 0, H - vh);
     }, { passive: false });
     addEventListener('pointermove', e => { ptr.x = e.clientX / vw * 2 - 1; ptr.y = 1 - e.clientY / vh * 2; ptr.on = 1; }, { passive: true });
@@ -129,7 +173,7 @@ async function start() {
   measure(); land(); if (document.readyState !== 'complete') addEventListener('load', () => setTimeout(land, 80));
   requestAnimationFrame(tick);
   // get every scene ready while the visitor reads the first screen, so nothing stutters later
-  items.reduce((wait, { s }) => wait.then(() => gl.compileAsync(s.scene, s.cam)).catch(() => {}), Promise.resolve());
+  items.reduce((wait, it) => wait.then(() => gl.compileAsync(it.s.scene, it.s.cam)).then(() => { soon.push(it); }).catch(() => {}), Promise.resolve());
 
   // for testing: go to a place and settle there
   window.__at = (sel, p, n = 150) => {

@@ -2,6 +2,10 @@
 import * as THREE from './three.module.min.js';
 import GLYPHS from './glyphs.js';
 THREE.ColorManagement.enabled = false;   // keep TEDx red exactly #EB0028
+// soft shadows look at 16 points for every pixel. Only the edge of a shadow needs that: elsewhere the 4 corners agree, and 4 are enough
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/(#elif defined\( SHADOWMAP_TYPE_PCF_SOFT \)[\s\S]*?uv -= f \* texelSize;)/, `$1
+  float corners = texture2DCompare( shadowMap, uv - texelSize, shadowCoord.z ) + texture2DCompare( shadowMap, uv + 2.0 * texelSize, shadowCoord.z ) + texture2DCompare( shadowMap, uv + vec2( - dx, 2.0 * dy ), shadowCoord.z ) + texture2DCompare( shadowMap, uv + vec2( 2.0 * dx, - dy ), shadowCoord.z );
+  if ( corners < 0.5 ) shadow = 0.0; else if ( corners > 3.5 ) shadow = 1.0; else`);
 export { THREE };
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -17,10 +21,10 @@ function studio(gl, { floor = '#1b1b1c', wall = '#121213', wallZ = -6, power = 1
     box(9, 3, 0, 9, 3, 5); box(2, 9, -9, 2, 4, 3.4); box(1.2, 8, 9, 1, 5, 2.6); box(12, .6, 0, -2, 10, .8); env = new THREE.PMREMGenerator(gl).fromScene(s, .02).texture; }
   scene.environment = env; scene.environmentIntensity = .75;
   const key = new THREE.SpotLight('#fff', power, 0, .62, .8, 2); key.position.set(-5, 13, 15); key.castShadow = true; key.shadow.mapSize.set(size, size); key.shadow.radius = 5; key.shadow.bias = -.0008; key.shadow.normalBias = .06; key.shadow.camera.near = 5; key.shadow.camera.far = 44; const amb = new THREE.AmbientLight('#fff', .25); scene.add(key, key.target, amb);
-  const g = new THREE.PlaneGeometry(120, 60), fl = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: floor, roughness: .5, envMapIntensity: .25 })), wl = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: wall, roughness: .9, envMapIntensity: 0 })); fl.rotation.x = -Math.PI / 2; wl.position.z = wallZ; fl.receiveShadow = wl.receiveShadow = true; scene.add(fl, wl);
+  const g = new THREE.PlaneGeometry(120, 60), fl = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: floor })), wl = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: wall })); fl.rotation.x = -Math.PI / 2; wl.position.z = wallZ; fl.receiveShadow = wl.receiveShadow = true; scene.add(fl, wl);
   return { scene, key, amb, floor: fl, wall: wl };
 }
-const gloss = c => new THREE.MeshPhysicalMaterial({ color: c, roughness: .32, clearcoat: 1, clearcoatRoughness: .08 });
+const gloss = c => new THREE.MeshStandardMaterial({ color: c, roughness: .24 });
 
 /* ---------- 3D letters ---------- */
 const geos = {}, SIZE = 2.5;
@@ -29,7 +33,7 @@ function letter(c) {
   for (const [t, ...a] of GLYPHS[c].c) { const v = a.map((n, i) => n * (i % 2 ? -k : k)); if (t === 'M') sp.moveTo(...v); else if (t === 'L') sp.lineTo(...v); else if (t === 'Q') sp.quadraticCurveTo(...v); else sp.bezierCurveTo(...v); }
   // the largest outline is the letter, anything inside it is an opening
   const subs = sp.subPaths.map(q => ({ q, a: Math.abs(THREE.ShapeUtils.area(q.getPoints(6))) })).sort((a, b) => b.a - a.a), sh = new THREE.Shape(); sh.curves = subs[0].q.curves; sh.holes = subs.slice(1).map(u => { const h = new THREE.Path(); h.curves = u.q.curves; return h; });
-  const g = new THREE.ExtrudeGeometry(sh, { depth: .46, bevelEnabled: true, bevelThickness: .13, bevelSize: .09, bevelOffset: -.05, bevelSegments: 5, curveSegments: 10 }); g.computeBoundingBox(); const b = g.boundingBox, m = b.getCenter(V3()); g.translate(-m.x, -m.y, -m.z);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: .46, bevelEnabled: true, bevelThickness: .13, bevelSize: .09, bevelOffset: -.05, bevelSegments: 3, curveSegments: 7 }); g.computeBoundingBox(); const b = g.boundingBox, m = b.getCenter(V3()); g.translate(-m.x, -m.y, -m.z);
   return geos[c] = { g, w: b.max.x - b.min.x, h: b.max.y - b.min.y };
 }
 // a loose piece: pulled to its place by a spring, pushed away by the pointer and by its neighbours
@@ -100,14 +104,14 @@ export function triangle() {
 }
 
 /* ---------- 3. The stage: one red circle, a spotlight, one hundred empty seats ---------- */
-const pad = (w, h, d, r) => { const s = new THREE.Shape(), a = w / 2 - r, b = h / 2 - r; s.absarc(a, b, r, 0, Math.PI / 2); s.absarc(-a, b, r, Math.PI / 2, Math.PI); s.absarc(-a, -b, r, Math.PI, Math.PI * 1.5); s.absarc(a, -b, r, Math.PI * 1.5, Math.PI * 2); const g = new THREE.ExtrudeGeometry(s, { depth: d - .06, bevelEnabled: true, bevelSize: .03, bevelThickness: .03, bevelOffset: -.03, bevelSegments: 2, curveSegments: 5 }); g.translate(0, 0, -(d - .06) / 2); return g; };
+const pad = (w, h, d, r) => { const s = new THREE.Shape(), a = w / 2 - r, b = h / 2 - r; s.absarc(a, b, r, 0, Math.PI / 2); s.absarc(-a, b, r, Math.PI / 2, Math.PI); s.absarc(-a, -b, r, Math.PI, Math.PI * 1.5); s.absarc(a, -b, r, Math.PI * 1.5, Math.PI * 2); const g = new THREE.ExtrudeGeometry(s, { depth: d - .06, bevelEnabled: true, bevelSize: .03, bevelThickness: .03, bevelOffset: -.03, bevelSegments: 1, curveSegments: 3 }); g.translate(0, 0, -(d - .06) / 2); return g; };
 const backG = () => pad(.94, 1.02, .16, .16), baseG = () => pad(.9, .8, .17, .1).rotateX(Math.PI / 2);
 const glow = (uniforms, frag) => new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: 'varying vec2 vUv;varying vec3 vN,vE;void main(){vUv=uv;vec4 e=modelViewMatrix*vec4(position,1.);vE=e.xyz;vN=normalMatrix*normal;gl_Position=projectionMatrix*e;}', fragmentShader: 'varying vec2 vUv;varying vec3 vN,vE;uniform float k;' + frag });
 export function stage(el, gl) {
-  const st = studio(gl, { floor: '#131314', power: 0 }), { scene } = st, cam = new THREE.PerspectiveCamera(34, 1, .1, 90); st.wall.visible = false; scene.environmentIntensity = .16; st.floor.material.roughness = .95; st.amb.intensity = .12; st.key.position.set(.6, 13, -1.2); st.key.target.position.set(0, 0, 0); st.key.angle = .235; st.key.penumbra = .55;
+  const st = studio(gl, { floor: '#131314', power: 0 }), { scene } = st, cam = new THREE.PerspectiveCamera(34, 1, .1, 90); st.wall.visible = false; scene.environmentIntensity = .16; st.amb.intensity = .12; st.key.position.set(.6, 13, -1.2); st.key.target.position.set(0, 0, 0); st.key.angle = .235; st.key.penumbra = .55; st.key.shadow.autoUpdate = false; st.key.shadow.needsUpdate = true;   // nothing here that casts a shadow moves
   const rim = new THREE.SpotLight('#fff', 0, 0, .9, 1, 2); rim.position.set(0, 9, -26); rim.target.position.set(0, 0, -8); scene.add(rim, rim.target);
   const carpet = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.7, .12, 120), new THREE.MeshStandardMaterial({ color: '#e8001c', roughness: 1, envMapIntensity: 0 })); carpet.position.y = .06; carpet.receiveShadow = carpet.castShadow = true; scene.add(carpet);
-  const mat = new THREE.MeshPhysicalMaterial({ color: '#77777c', roughness: .5, clearcoat: .4 }), back = new THREE.InstancedMesh(backG(), mat, 100), base = new THREE.InstancedMesh(baseG(), mat, 100), M = new THREE.Matrix4(), one = V3(1, 1, 1), ax = V3(1, 0, 0); back.frustumCulled = base.frustumCulled = false;
+  const mat = new THREE.MeshStandardMaterial({ color: '#77777c', roughness: .42 }), back = new THREE.InstancedMesh(backG(), mat, 100), base = new THREE.InstancedMesh(baseG(), mat, 100), M = new THREE.Matrix4(), one = V3(1, 1, 1), ax = V3(1, 0, 0); back.frustumCulled = base.frustumCulled = false;
   for (let i = 0; i < 100; i++) { const r = Math.floor(i / 10), c = i % 10, x = (c - 4.5) * 1.12 + (c < 5 ? -.7 : .7), y = r * .26, z = -6.6 - r * 1.5; Q1.setFromAxisAngle(ax, .16); back.setMatrixAt(i, M.compose(V3(x, y + .92, z - .42), Q1, one)); Q1.identity(); base.setMatrixAt(i, M.compose(V3(x, y + .42, z), Q1, one)); } scene.add(back, base);
   const cone = new THREE.Mesh(new THREE.CylinderGeometry(.5, 2.95, 13, 72, 1, true), glow({ k: val(0) }, 'void main(){float f=pow(abs(dot(normalize(vN),normalize(vE))),1.5);gl_FragColor=vec4(vec3(1.,.95,.94)*f*(.05+.3*pow(vUv.y,1.7))*k*smoothstep(0.,.06,vUv.y),1.);}')); cone.position.set(.3, 6.5, -.6); cone.rotation.set(-.092, 0, -.046); scene.add(cone);
   // eight small lights, one for each speaker, and their long reflections on the floor
@@ -149,8 +153,8 @@ export function clock(el, gl) {
   st.wall.visible = false; st.key.position.set(-4, 11, 3); st.key.angle = .6; st.key.intensity = 620; scene.environmentIntensity = .5;
   const u = { uFrom: val(0), uTo: val(0) }, cm = new THREE.MeshStandardMaterial({ color: '#ea0020', roughness: 1, envMapIntensity: .1 }); cm.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ; uniform float uFrom,uTo;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat a=atan(vQ.x,-vQ.z); a=a<0.?a+6.28318:a; a=a<uFrom-.001?a+6.28318:a; float inn=smoothstep(uTo+.006,uTo-.006,a)*step(uFrom,a); diffuseColor.rgb*=mix(.26,.98,inn);'); };
   const carpet = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, .12, 120), cm); carpet.position.y = .06; carpet.receiveShadow = carpet.castShadow = true; scene.add(carpet);
-  const box = new THREE.BoxGeometry(1, 1, 1), mat = new THREE.MeshPhysicalMaterial({ color: '#fff', roughness: .3, clearcoat: .8 }), N = 60 + n, inst = new THREE.InstancedMesh(box, mat, N), M = new THREE.Matrix4(), P = V3(), S = V3(), col = new THREE.Color(), dark = new THREE.Color('#5a0a18'), hot = new THREE.Color('#ff1236'), wh = new THREE.Color('#f4f4f4'); inst.castShadow = inst.receiveShadow = true; inst.frustumCulled = false; for (let i = 0; i < N; i++) inst.setColorAt(i, wh); scene.add(inst);
-  const hand = new THREE.Group(), hm = new THREE.MeshPhysicalMaterial({ color: '#fff', roughness: .25, clearcoat: 1 }), bar = new THREE.Mesh(box, hm), hub = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .3, 40), hm); bar.scale.set(.13, .13, 2.5); bar.position.set(0, .3, -1.15); hub.position.y = .28; bar.castShadow = hub.castShadow = true; hand.add(bar, hub); scene.add(hand);
+  const box = new THREE.BoxGeometry(1, 1, 1), mat = new THREE.MeshStandardMaterial({ color: '#fff', roughness: .28 }), N = 60 + n, inst = new THREE.InstancedMesh(box, mat, N), M = new THREE.Matrix4(), P = V3(), S = V3(), col = new THREE.Color(), dark = new THREE.Color('#5a0a18'), hot = new THREE.Color('#ff1236'), wh = new THREE.Color('#f4f4f4'); inst.castShadow = inst.receiveShadow = true; inst.frustumCulled = false; for (let i = 0; i < N; i++) inst.setColorAt(i, wh); scene.add(inst);
+  const hand = new THREE.Group(), hm = new THREE.MeshStandardMaterial({ color: '#fff', roughness: .22 }), bar = new THREE.Mesh(box, hm), hub = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .3, 40), hm); bar.scale.set(.13, .13, 2.5); bar.position.set(0, .3, -1.15); hub.position.y = .28; bar.castShadow = hub.castShadow = true; hand.add(bar, hub); scene.add(hand);
   mark.className = 'mark'; mark.setAttribute('aria-hidden', 'true'); list.append(mark);
   // the day runs at one steady speed, and everything follows the scroll through a soft spring, so nothing starts or stops suddenly
   let tall = false, off = [0, 0], seen = -9, s = 0, v = 0, rows = [], m = [0, 0, 0, 0]; const time = p => mix(hs[0], hs[n - 1], clamp((p - .2) / .74));
@@ -170,14 +174,14 @@ export function clock(el, gl) {
 /* ---------- 6. One hundred seats fall into rows ---------- */
 export function seats(el, gl) {
   const st = studio(gl, { floor: '#161617', power: 1500 }), { scene } = st, cam = new THREE.PerspectiveCamera(32, 1, .1, 90), n = 10, mine = 36; st.wall.visible = false; st.key.position.set(-7, 14, 9); st.key.angle = .7; st.key.intensity = 1150; scene.environmentIntensity = .65;
-  const mat = new THREE.MeshPhysicalMaterial({ color: '#fff', roughness: .42, clearcoat: .5, clearcoatRoughness: .3 }), back = new THREE.InstancedMesh(backG(), mat, 100), base = new THREE.InstancedMesh(baseG(), mat, 100); for (let i = 0; i < 100; i++) { const c = new THREE.Color(i === mine ? '#f5002c' : '#4b4b4e'); back.setColorAt(i, c); base.setColorAt(i, c); } for (const m of [back, base]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
-  const G = new THREE.Matrix4(), M = new THREE.Matrix4(), v = V3(), s1 = V3(1, 1, 1), ax = V3(1, 0, 0); let tall = false, off = [0, 0];
-  return { scene, cam, offset: () => off, size(w, h) { tall = w < h * .9; off = tall ? [0, .27] : [-.255, .02]; cam.fov = tall ? 38 : 32; },
-    frame(p, t, dt, ptr) { const q = clamp(p * 1.08 + .04);
-      for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) { const i = r * n + k, red = i === mine, H = a => rnd(i, a), land = red ? .5 : H(1) * .16 + .2 + (n - r) * .012, f = 1 - smooth(land, land + .3, q), at = red ? .82 : .6 + r * .012 + Math.abs(k - 4.5) * .012, o = smooth(at, at + .16, q), x = (k - 4.5) * 1.22 + (k < 5 ? -.35 : .35), sway = f * Math.sin(t * .6 + i) * .4;
+  const mat = new THREE.MeshStandardMaterial({ color: '#fff', roughness: .38 }), back = new THREE.InstancedMesh(backG(), mat, 100), base = new THREE.InstancedMesh(baseG(), mat, 100); for (let i = 0; i < 100; i++) { const c = new THREE.Color(i === mine ? '#f5002c' : '#4b4b4e'); back.setColorAt(i, c); base.setColorAt(i, c); } for (const m of [back, base]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
+  const G = new THREE.Matrix4(), M = new THREE.Matrix4(), v = V3(), s1 = V3(1, 1, 1), ax = V3(1, 0, 0); let tall = false, off = [0, 0], was = -1; st.key.shadow.autoUpdate = false;
+  return { scene, cam, offset: () => off, size(w, h) { tall = w < h * .9; off = tall ? [0, .27] : [-.255, .02]; cam.fov = tall ? 38 : 32; was = -1; },
+    frame(p, t, dt, ptr) { const q = clamp(p * 1.08 + .04), moved = q < .75 || Math.abs(p - was) > 1e-5; if (moved) { was = p; st.key.shadow.needsUpdate = back.instanceMatrix.needsUpdate = base.instanceMatrix.needsUpdate = true; }   // once every seat has landed, only a scroll moves them
+      if (moved) for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) { const i = r * n + k, red = i === mine, H = a => rnd(i, a), land = red ? .5 : H(1) * .16 + .2 + (n - r) * .012, f = 1 - smooth(land, land + .3, q), at = red ? .82 : .6 + r * .012 + Math.abs(k - 4.5) * .012, o = smooth(at, at + .16, q), x = (k - 4.5) * 1.22 + (k < 5 ? -.35 : .35), sway = f * Math.sin(t * .6 + i) * .4;
         v.set(x + H(2) * f * 13 + f * (tall ? 0 : 1.5), r * .3 + f * (4.6 + H(4) * 9) + sway + (red ? o * .28 : 0), -(r - 5) * 1.75 + H(3) * f * 15); Q1.setFromEuler(E1.set(H(5) * f * 9 + f * t * .1, H(6) * f * 9 + f * t * .13, H(7) * f * 6)); G.compose(v, Q1, s1);
         Q1.setFromAxisAngle(ax, -.16); back.setMatrixAt(i, M.compose(v.set(0, .72, -.42), Q1, s1).premultiply(G)); const a = (1 - o) * 1.35; Q1.setFromAxisAngle(ax, -a); base.setMatrixAt(i, M.compose(v.set(0, .2 + Math.sin(a) * .38, -.3 + Math.cos(a) * .4), Q1, s1).premultiply(G)); }
-      back.instanceMatrix.needsUpdate = base.instanceMatrix.needsUpdate = true; const e = smooth(.1, 1, p), y = (1 - e) * .5 - .32 + ptr.sx * .06, z = tall ? 29 : 24.5; cam.position.set(Math.sin(y) * z, mix(6.5, 9.4, e) + ptr.sy * .4, Math.cos(y) * z); cam.lookAt(0, mix(3, 1.1, e), 0); cam.updateProjectionMatrix(); } };
+      const e = smooth(.1, 1, p), y = (1 - e) * .5 - .32 + ptr.sx * .06, z = tall ? 29 : 24.5; cam.position.set(Math.sin(y) * z, mix(6.5, 9.4, e) + ptr.sy * .4, Math.cos(y) * z); cam.lookAt(0, mix(3, 1.1, e), 0); cam.updateProjectionMatrix(); } };
 }
 
 /* ---------- 7. 2019: a crumpled ball that opens into a poster ---------- */
