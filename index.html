@@ -10,6 +10,8 @@
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/dela.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/site.css">
+<link rel="modulepreload" href="js/scenes.js"><link rel="modulepreload" href="js/three.js"><link rel="modulepreload" href="js/glyphs.js">
+<script>if(window.WebGL2RenderingContext&&!matchMedia('(prefers-reduced-motion:reduce)').matches)document.documentElement.className='live wait'</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Event","name":"TEDxSCEM 2027: Beyond the Possible","startDate":"2027-03-13T08:30:00+05:30","endDate":"2027-03-13T17:00:00+05:30","eventAttendanceMode":"https://schema.org/OfflineEventAttendanceMode","eventStatus":"https://schema.org/EventScheduled","location":{"@type":"Place","name":"Shashikiran Hall, Sahyadri College of Engineering & Management","address":"Adyar, Mangaluru, Karnataka, India"},"maximumAttendeeCapacity":100}</script>
 </head>
 <body>
@@ -31,7 +33,7 @@
 <main id="main">
 
 <section class="tall" id="opening" data-scene="letters" data-part="0,.82"><div class="stage">
-  <div class="beat start" data-at="0,.091"><h1 class="sr">TEDxSCEM 2027: Beyond the Possible</h1><p>Saturday, 13 March 2027<br>Shashikiran Hall<br>Sahyadri College of Engineering &amp; Management, Mangaluru</p><p class="btns"><a class="btn" href="#seats">Get a seat</a><a class="btn line" href="#stage">Meet the speakers</a></p></div>
+  <div class="beat start" data-at="0,.091"><h1 class="sr"><span class="sr">TEDxSCEM 2027: </span>Beyond <span>the</span> Poss<b>i</b>ble</h1><p>Saturday, 13 March 2027<br>Shashikiran Hall<br>Sahyadri College of Engineering &amp; Management, Mangaluru</p><p class="btns"><a class="btn" href="#seats">Get a seat</a><a class="btn line" href="#stage">Meet the speakers</a></p></div>
   <div class="beat high" data-at=".171,.378"><h2>Everything you know tells you to stay down.</h2></div>
   <div class="beat low" data-at=".451,.579"><h2>Then somebody turns gravity off.</h2></div>
   <div class="beat low" data-at=".61,.762"><h2 class="small-h">Celebrating individuals and ideas that challenge limitations and redefine what humanity can achieve.</h2></div>
@@ -130,6 +132,6 @@
     <p>This independent TEDx event is operated under license from TED.</p>
   </div>
 </footer>
-<script type="module" src="js/site.js"></script>
+<script type="module" src="js/site.js" onerror="document.documentElement.className=''"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // Eight 3D scenes made of loose pieces that fly in and lock together. Each gets p (0 to 1) for its part of the page.
-import * as THREE from './three.module.min.js';
+import * as THREE from './three.js';   // three.js r170, with only the parts these scenes use
 import GLYPHS from './glyphs.js';
 THREE.ColorManagement.enabled = false;   // keep TEDx red exactly #EB0028
 // soft shadows look at 16 points for every pixel. Only the edge of a shadow needs that: elsewhere the 4 corners agree, and 4 are enough
@@ -15,10 +15,16 @@ const HASH = 'float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*4375
 
 /* ---------- a dark photo studio: soft lights to reflect, one lamp with shadows, a floor and a wall ---------- */
 let env;
+function softbox(gl) {
+  const s = new THREE.Scene(), box = (w, h, x, y, z, v) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(v, v, v), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); }; s.background = new THREE.Color(.03, .03, .03);
+  box(9, 3, 0, 9, 3, 5); box(2, 9, -9, 2, 4, 3.4); box(1.2, 8, 9, 1, 5, 2.6); box(12, .6, 0, -2, 10, .8); return new THREE.PMREMGenerator(gl).fromScene(s, .02).texture;
+}
+export function relight(gl, all) {   // the drawing surface was lost and came back empty
+  env = softbox(gl); all.forEach(s => { if (s.scene.environment) s.scene.environment = env; s.scene.traverse(o => { if (o.shadow) o.shadow.needsUpdate = true; }); });
+}
 function studio(gl, { floor = '#1b1b1c', wall = '#121213', wallZ = -6, power = 1500, size = 1024 } = {}) {
   const scene = new THREE.Scene();
-  if (!env) { const s = new THREE.Scene(), box = (w, h, x, y, z, v) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(v, v, v), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); }; s.background = new THREE.Color(.03, .03, .03);
-    box(9, 3, 0, 9, 3, 5); box(2, 9, -9, 2, 4, 3.4); box(1.2, 8, 9, 1, 5, 2.6); box(12, .6, 0, -2, 10, .8); env = new THREE.PMREMGenerator(gl).fromScene(s, .02).texture; }
+  env ||= softbox(gl);
   scene.environment = env; scene.environmentIntensity = .75;
   const key = new THREE.SpotLight('#fff', power, 0, .62, .8, 2); key.position.set(-5, 13, 15); key.castShadow = true; key.shadow.mapSize.set(size, size); key.shadow.radius = 5; key.shadow.bias = -.0008; key.shadow.normalBias = .06; key.shadow.camera.near = 5; key.shadow.camera.far = 44; const amb = new THREE.AmbientLight('#fff', .25); scene.add(key, key.target, amb);
   const g = new THREE.PlaneGeometry(120, 60), fl = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: floor })), wl = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: wall })); fl.rotation.x = -Math.PI / 2; wl.position.z = wallZ; fl.receiveShadow = wl.receiveShadow = true; scene.add(fl, wl);
@@ -45,7 +51,7 @@ function move(ps, dt, stiff, hand, apart) {
   const n = Math.max(1, Math.min(3, Math.round(dt * 60))), h = Math.min(dt, .05) / n;
   for (let s = 0; s < n; s++) {
     if (apart > .01) for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) { T1.subVectors(ps[i].m.position, ps[j].m.position); const d = T1.length(); if (d < 2.3 && d > .01) { T1.multiplyScalar((2.3 - d) * 26 * apart * h / d); ps[i].v.add(T1); ps[j].v.sub(T1); } }
-    for (const o of ps) { const P = o.m.position; if (o.new) { P.copy(o.to); o.q.copy(o.qt); o.m.scale.setScalar(o.sc); o.new = false; } o.m.scale.setScalar(mix(o.m.scale.x, o.sc, 1 - Math.exp(-h * 7)));
+    for (const o of ps) { const P = o.m.position; if (o.new) { P.copy(o.to); o.q.copy(o.qt); o.m.scale.setScalar(o.sc); o.new = false; } const sc = mix(o.m.scale.x, o.sc, 1 - Math.exp(-h * 7)); o.m.scale.set(sc, sc, sc * (o.deep || 1));
       o.v.addScaledVector(T1.subVectors(o.to, P), stiff * h);
       if (hand) { T1.set(P.x - hand.x, P.y - hand.y, 0); const d = T1.length(), r = 2.1; if (d < r) { const f = (1 - d / r); o.v.addScaledVector(T1.normalize(), f * 210 * h); o.v.z -= f * 60 * h; o.tv.x -= T1.y * f * 70 * h; o.tv.y += T1.x * f * 70 * h; o.tv.z += (hand.vx * T1.y - hand.vy * T1.x) * f * 2 * h; } }
       o.v.multiplyScalar(Math.exp(-h * Math.sqrt(stiff) * 1.25)); P.addScaledVector(o.v, h);
@@ -61,25 +67,25 @@ function pointer(ptr, cam, H, X, hand, dt) { const x = (ptr.x + 0) * X, y = ptr.
 export function letters(el, gl) {
   const st = studio(gl), { scene } = st, white = gloss('#f4f4f4'), red = gloss(RED), cam = new THREE.PerspectiveCamera(2 * Math.atan(5 / 26) / D, 1, 1, 90), hand = { x: 0, y: 99, vx: 0, vy: 0 };
   let id = 0; const make = (s, m) => [...s].map(c => new Piece(c, m, scene, id++)), A = make('BEYOND', white), T = make('THE', white), P = make('POSSIBLE', white), N = make('13', red), M = make('MAR', white), all = [...A, ...T, ...P], date = [...N, ...M]; P[4].m.material = red;
-  let H = 10, X = 9, FY = -4, tall = false, dist = 26, air = 1, down = 1;
+  let H = 10, X = 9, FY = -4, tall = false, dist = 26, air = 1, down = 1, deep = 1;
   return { scene, cam, loose: true,
-    size(w, h) { tall = w < h * .9; const asp = w / h, g = .16; H = tall ? 20 : 10; X = H / 2 * asp; if (!tall && X < 7.4) { X = 7.4; H = 14.8 / asp; } dist = 26 * H / 10; cam.far = dist + 60;
+    size(w, h) { tall = w < h * .9; const asp = w / h, g = .16; H = tall ? 20 : 10; X = H / 2 * asp; if (!tall && X < 7.4) { X = 7.4; H = 14.8 / asp; } dist = (tall ? 1.35 : 2.6) * H; cam.fov = 2 * Math.atan(H / 2 / dist) / D; cam.far = dist + 60; deep = tall ? 1.75 : 1;   // a phone stands closer to deeper letters, so their sides show
       // the words fill the space between the menu and the text of that moment, on every screen
       const at = px => H / 2 - H * px / h, top = q => Math.min(h, ...[...el.querySelectorAll(q)].map(e => e.offsetTop)), room = q => { const a = at(64 + h * .02), b = at(top(q) - h * .02); return [(a + b) / 2, a - b]; };
-      const set = (rows, [mid, tallest], gap, most, side) => { const W = 2 * X - side, last = Math.min(most, W / Math.max(...rows.map(r => span(r, gap)))), ks = rows.map(r => tall ? Math.min(most, last * 1.3, W / span(r, gap)) : last), hs = ks.map(k => k * 2.15), f = Math.min(1, tallest / hs.reduce((a, b) => a + b, 0)); let y = mid + hs.reduce((a, b) => a + b, 0) * f / 2; rows.forEach((r, i) => { const k = ks[i] * f; y -= hs[i] * f / 2; row(r, 0, gap); for (const o of r) if (o) { o.home.x *= k; o.home.y = y; o.k = k * (hs[i] - .22) / hs[i] * 1.04; } y -= hs[i] * f / 2; }); };
+      const set = (rows, [mid, tallest], gap, most, side) => { const W = 2 * X - side, last = Math.min(most, W / Math.max(...rows.map(r => span(r, gap)))), ks = rows.map(r => tall ? Math.min(most, last * 1.9, W / span(r, gap)) : last), hs = ks.map(k => k * 2.15), f = Math.min(1, tallest / hs.reduce((a, b) => a + b, 0)); let y = mid + hs.reduce((a, b) => a + b, 0) * f / 2; rows.forEach((r, i) => { const k = ks[i] * f; y -= hs[i] * f / 2; row(r, 0, gap); for (const o of r) if (o) { o.home.x *= k; o.home.y = y; o.k = k * (hs[i] - .22) / hs[i] * 1.04; } y -= hs[i] * f / 2; }); };
       set([A, T, P], room('.start'), g, 1.12, tall ? .9 : 1.5); set(tall ? [N, M] : [[...N, null, ...M]], room('.datum'), .22, 1.9, tall ? 1.4 : 3);
       FY = -H / 2 + (tall ? 2.3 : 1.15) * H / (tall ? 20 : 10); st.floor.position.y = FY; const big = H / 10; st.key.target.position.set(0, FY + 2, 0); st.key.position.set(-5 * big, 13 * big, 15 * big); st.key.shadow.camera.far = 44 * big; st.key.intensity = 1500 * big * big; st.wall.position.z = -6 * (tall ? 1.2 : 1);
       const c = tall ? 3 : 6, rs = Math.ceil(17 / c), [am, ah] = room('.low'), e = tall ? 4 : 9; air = Math.min(1.15, 2 * X / c / 2.75, ah / rs / 2.5); down = Math.min(1, X * 1.8 / e / (tall ? 2.5 : 1.6));
-      all.forEach((o, i) => { const j = (i * 7) % 17, z = (i * 5) % 17; o.air = V3(((j % c + .5) / c - .5) * X * 1.8 + Math.sin(i * 5) * .3, am - ((Math.floor(j / c) + .5) / rs - .5) * (ah - .3) + Math.cos(i * 3) * .2, Math.sin(i * 9) * 1.1); o.down = V3(((z % e + .5) / e - .5) * X * 1.8, FY + .36 * down, 1.4 - Math.floor(z / e) * (tall ? 2.5 : 2.7) * down); }); [...all, ...date].forEach(o => o.new = true); },
+      all.forEach((o, i) => { const j = (i * 7) % 17, z = (i * 5) % 17; o.air = V3(((j % c + .5) / c - .5) * X * 1.8 + Math.sin(i * 5) * .3, am - ((Math.floor(j / c) + .5) / rs - .5) * (ah - .3) + Math.cos(i * 3) * .2, Math.sin(i * 9) * (tall ? 2.6 : 1.1)); o.down = V3(((z % e + .5) / e - .5) * X * 1.8, FY + .36 * down * deep, 1.4 - Math.floor(z / e) * (tall ? 2.5 : 2.7) * down); }); [...all, ...date].forEach(o => { o.new = true; o.deep = deep; }); },
     frame(p, t, dt, ptr) {
       const fall = p > .1 && p < .335, fly = p >= .335, gone = p > .64, day = p > .68; let k = 60;
-      all.forEach((o, i) => { const late = (i * 7 % 17) / 17 * .03; if (p < .1 + late * .6) { o.to.copy(o.home); o.qt.identity(); o.sc = o.k; }
+      all.forEach((o, i) => { const late = (i * 7 % 17) / 17 * .03; if (p < .1 + late * .6) { o.to.copy(o.home); if (tall) o.qt.setFromEuler(E1.set(Math.sin(t * .6 + i * .3) * .07, Math.sin(t * .8 - i * .45) * .2, 0)); else o.qt.identity(); o.sc = o.k; }
         else if (p < .335 + late) { o.sc = down; o.to.copy(o.down); o.qt.setFromEuler(E1.set(-Math.PI / 2, 0, rnd(i, 3) * 2.6, 'YXZ')); }
         else { o.sc = air; o.to.copy(o.air); o.to.y += Math.sin(t * .8 + i * 1.3) * .32; o.to.x += Math.cos(t * .5 + i) * .2; const w = t * .28 + p * 9; o.qt.setFromEuler(E1.set(Math.sin(w + i * 2.1) * .9, Math.cos(w * .8 + i * 1.7) * 1.1, Math.sin(w * .6 + i * 4) * 1.2)); if (p > .62 + late) o.to.y = H / 2 + 6 + (i % 4) * 2; } });
-      date.forEach((o, i) => { const on = p > .67 + i * .012; o.sc = o.k; o.to.copy(o.home); if (!on) o.to.set(o.home.x * 1.5, -FY + 13 + i, 2); o.qt.setFromEuler(E1.set(on ? 0 : rnd(i, 1) * 6, on ? Math.sin(t * .7 + i) * .05 : rnd(i, 2) * 6, 0)); });
+      date.forEach((o, i) => { const on = p > .67 + i * .012; o.sc = o.k; o.to.copy(o.home); if (!on) o.to.set(o.home.x * 1.5, -FY + 13 + i, 2); o.qt.setFromEuler(E1.set(on ? 0 : rnd(i, 1) * 6, on ? Math.sin(t * .7 + i) * (tall ? .2 : .05) : rnd(i, 2) * 6, 0)); });
       const h = pointer(ptr, cam, H, X, hand, dt); move(all, dt, fall ? 75 : fly ? (gone ? 16 : 11) : k, fall ? null : h, fly && !gone ? air * air : 0); move(date, dt, day ? 46 : 20, day ? h : null, 0);
       if (fall) for (const o of all) if (o.m.position.y < o.down.y) { o.m.position.y = o.down.y; if (o.v.y < 0) o.v.y *= -.32; }
-      cam.position.set(ptr.sx * .8, mix(.9, tall ? 5 : 2.6, smooth(.09, .16, p) * (1 - smooth(.3, .4, p))) + ptr.sy * .3, dist); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); } };
+      cam.position.set(ptr.sx * (tall ? 5 : .8), mix(tall ? -1.6 : .9, tall ? 7 : 2.6, smooth(.09, .16, p) * (1 - smooth(.3, .4, p))) + ptr.sy * (tall ? 1.4 : .3), dist); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); } };
 }
 
 /* ---------- 2. The impossible triangle ----------
@@ -99,8 +105,8 @@ export function triangle() {
   mesh.frustumCulled = false; const o = new THREE.Group(), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100); scene.add(o); o.add(mesh); mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(V3(1, 1, 1), V3(), V3(0, 1, 0))).invert();
   let tall = false, off = [0, 0];
   return { scene, cam, offset: () => off,
-    size(w, h) { tall = w < h * .9; const k = tall ? Math.max(8.4 / (w / h) * .9, 13.5) : Math.max(9, 13 / (w / h)); cam.left = -k * w / h; cam.right = k * w / h; cam.top = k; cam.bottom = -k; off = tall ? [0, .17] : [.2, 0]; cam.updateProjectionMatrix(); },
-    frame(p, t, dt, ptr) { u.uIn.value = smooth(-.05, .3, p); u.uT.value = t; const m = smooth(.46, .86, p), hold = smooth(.28, .33, p) * (1 - smooth(.44, .48, p)), a = (1 - hold); o.rotation.set(m * .55 + ptr.sy * .2 * a * m, m * -2.5 + (1 - smooth(0, .3, p)) * 1.1 + ptr.sx * .3 * a * m, 0); } };
+    size(w, h) { tall = w < h * .9; const k = tall ? Math.max(7.4 / (w / h) * .9, 11.5) : Math.max(9, 13 / (w / h)); cam.left = -k * w / h; cam.right = k * w / h; cam.top = k; cam.bottom = -k; off = tall ? [0, .17] : [.2, 0]; cam.updateProjectionMatrix(); },
+    frame(p, t, dt, ptr) { u.uIn.value = smooth(-.05, .3, p); u.uT.value = t; const m = smooth(.46, .86, p); if (tall) { cam.zoom = 1 - m * .32; cam.updateProjectionMatrix(); } const hold = smooth(.28, .33, p) * (1 - smooth(.44, .48, p)), a = (1 - hold); o.rotation.set(m * .55 + ptr.sy * .2 * a * m, m * -2.5 + (1 - smooth(0, .3, p)) * 1.1 + ptr.sx * .3 * a * m, 0); } };
 }
 
 /* ---------- 3. The stage: one red circle, a spotlight, one hundred empty seats ---------- */
@@ -140,10 +146,10 @@ export function speakers(el, gl) {
   // one photo wipes over the last, flat, with a thin red edge
   const photo = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 4), new THREE.ShaderMaterial({ transparent: true, depthTest: false, uniforms: { tx: u.tx, i: val(0), j: val(0), w: val(1), k: val(0) }, vertexShader: 'varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `uniform sampler2D tx;uniform float i,j,w,k;varying vec2 q;${AT} void main(){float e=w*1.012;vec3 a=texture2D(tx,tile(i,q+vec2(0.,-.05*w))).rgb*(1.-.5*w),b=texture2D(tx,tile(j,q)).rgb;vec3 c=q.y<e?b:a;if(w<1.&&w>0.&&abs(q.y-e)<.006)c=vec3(.9216,0.,.157);gl_FragColor=vec4(c,k);}` })); photo.renderOrder = 2; pts.frustumCulled = photo.frustumCulled = false;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, .1, 60); scene.add(pts, photo); let tall = false, off = [0, 0], base = 9, H = 720;
-  return { scene, cam, offset: () => off, view(ox, o, r) { u.uS.value = H * r / (2 * Math.tan(15 * D)); }, at: k => [k ? L + seg * (k + .12) : L * .92, k === n - 1 ? 1.1 : L + seg * (k + 1.02)], stop: k => L + seg * (k + .62),
+  return { scene, cam, offset: () => off, view(ox, o, r) { u.uS.value = H * r / (2 * Math.tan(15 * D)); }, at: k => [k ? L + seg * k : L * .92, k === n - 1 ? 1.1 : L + seg * (k + .8)], stop: k => L + seg * (k + .5),
     size(w, h, a) { H = h; tall = w < h * .9; const t = Math.tan(15 * D), asp = w / h, fh = Math.max(.2, (a.y1 - a.y0) / h), fw = (a.x1 - a.x0) / w; base = Math.max(4 / (fh * (tall ? .97 : .86)), 3.2 / (fw * .84 * asp)) / 2 / t; off = [.5 - (a.x0 + a.x1) / 2 / w, .5 - (a.y0 + a.y1) / 2 / h]; },
-    frame(p, t, dt, ptr) { const q = Math.max(0, (p - L) / seg), i = Math.min(n - 1, Math.floor(q)), inn = smooth(L * .8, L * .97, p), m = photo.material.uniforms, s = 1 - inn;
-      u.uT.value = t; u.uF.value = .5 + .5 * clamp(p / (L * .95)); u.uO.value = s; pts.visible = s > .003; photo.visible = inn > .002; m.k.value = inn; m.i.value = Math.max(0, i - 1); m.j.value = i; m.w.value = i ? smooth(0, .26, q - i) : 1;
+    frame(p, t, dt, ptr) { const q = Math.max(0, (p - L) / seg), i = Math.min(n - 1, Math.floor(q + .3)), inn = smooth(L * .8, L * .97, p), m = photo.material.uniforms, s = 1 - inn;
+      u.uT.value = t; u.uF.value = .5 + .5 * clamp(p / (L * .95)); u.uO.value = s; pts.visible = s > .003; photo.visible = inn > .002; m.k.value = inn; m.i.value = Math.max(0, i - 1); m.j.value = i; m.w.value = i ? smooth(-.3, .3, q - i) : 1;
       cam.position.set(ptr.sx * .5 * s, ptr.sy * .3 * s, base); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); } };
 }
 
@@ -154,11 +160,12 @@ export function clock(el, gl) {
   const u = { uFrom: val(0), uTo: val(0) }, cm = new THREE.MeshStandardMaterial({ color: '#ea0020', roughness: 1, envMapIntensity: .1 }); cm.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ; uniform float uFrom,uTo;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat a=atan(vQ.x,-vQ.z); a=a<0.?a+6.28318:a; a=a<uFrom-.001?a+6.28318:a; float inn=smoothstep(uTo+.006,uTo-.006,a)*step(uFrom,a); diffuseColor.rgb*=mix(.26,.98,inn);'); };
   const carpet = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, .12, 120), cm); carpet.position.y = .06; carpet.receiveShadow = carpet.castShadow = true; scene.add(carpet);
   const box = new THREE.BoxGeometry(1, 1, 1), mat = new THREE.MeshStandardMaterial({ color: '#fff', roughness: .28 }), N = 60 + n, inst = new THREE.InstancedMesh(box, mat, N), M = new THREE.Matrix4(), P = V3(), S = V3(), col = new THREE.Color(), dark = new THREE.Color('#5a0a18'), hot = new THREE.Color('#ff1236'), wh = new THREE.Color('#f4f4f4'); inst.castShadow = inst.receiveShadow = true; inst.frustumCulled = false; for (let i = 0; i < N; i++) inst.setColorAt(i, wh); scene.add(inst);
-  const hand = new THREE.Group(), hm = new THREE.MeshStandardMaterial({ color: '#fff', roughness: .22 }), bar = new THREE.Mesh(box, hm), hub = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .3, 40), hm); bar.scale.set(.13, .13, 2.5); bar.position.set(0, .3, -1.15); hub.position.y = .28; bar.castShadow = hub.castShadow = true; hand.add(bar, hub); scene.add(hand);
+  const hand = new THREE.Group(), hm = new THREE.MeshStandardMaterial({ color: '#fff', roughness: .22 }), bar = new THREE.Mesh(box, hm), hub = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .56, 40), hm); bar.scale.set(.19, .13, 1.75); bar.position.set(0, .27, -.72); hub.position.y = .28; hand.add(bar, hub);
+  const minute = new THREE.Group(), long = new THREE.Mesh(box, hm); long.scale.set(.085, .1, 2.95); long.position.set(0, .47, -1.12); minute.add(long); bar.castShadow = hub.castShadow = long.castShadow = true; scene.add(hand, minute);
   mark.className = 'mark'; mark.setAttribute('aria-hidden', 'true'); list.append(mark);
   // the day runs at one steady speed, and everything follows the scroll through a soft spring, so nothing starts or stops suddenly
   let tall = false, off = [0, 0], seen = -9, s = 0, v = 0, rows = [], m = [0, 0, 0, 0]; const time = p => mix(hs[0], hs[n - 1], clamp((p - .2) / .74));
-  return { loose: true, scene, cam, offset: () => off, size(w, h) { tall = w < h * .9; off = tall ? [0, .27] : [-.225, 0]; rows = li.map(e => [e.offsetTop, e.offsetHeight]); seen = -9; },
+  return { loose: true, scene, cam, offset: () => off, size(w, h) { tall = w < h * .9; off = tall ? [0, .255] : [-.225, 0]; rows = li.map(e => [e.offsetTop, e.offsetHeight]); seen = -9; },
     frame(to, t, dt, ptr) {
       const fresh = t - seen > .3 || Math.abs(to - s) > .6; seen = t; if (fresh) { s = to; v = 0; } else { v += ((to - s) * 80 - v * 17.9) * dt; s += v * dt; }
       const p = s, h = time(p); let now = 0; while (now < n - 1 && h >= hs[now + 1] - .04) now++;
@@ -168,7 +175,8 @@ export function clock(el, gl) {
         if (post) { const k = smooth(hs[i - 60] - .5, hs[i - 60] + .05, h), now = k * (1 - smooth(.25, 1.2, h - hs[i - 60])); sy = .32 + k * .3 + now * .5; r = 3.42; sx = sz = .3; y = sy / 2; col.copy(dark).lerp(hot, k).lerp(wh, now); inst.setColorAt(i, col); } else { const b = i % 5 === 0; r = b ? 2.62 : 2.76; sx = b ? .11 : .055; sz = b ? .5 : .2; sy = .12; y = .18; }
         P.set(Math.sin(a) * r + rnd(i, 1) * f * 9, y + f * (3 + rnd(i, 2) * 5), -Math.cos(a) * r + rnd(i, 3) * f * 8); Q1.setFromEuler(E1.set(rnd(i, 4) * f * 12, -a + rnd(i, 5) * f * 9, rnd(i, 6) * f * 9)); inst.setMatrixAt(i, M.compose(P, Q1, S.set(sx, sy, sz))); }
       inst.instanceMatrix.needsUpdate = inst.instanceColor.needsUpdate = true; const hk = smooth(.04, .2, p); hand.position.y = (1 - hk) * 7; hand.rotation.set(0, -a1 + (1 - hk) * 5, (1 - hk) * 1.2);
-      const r = (p - .5) * .55 + ptr.sx * .08, z = tall ? 15 : 8.9; cam.fov = tall ? 40 : 38; cam.position.set(Math.sin(r) * z * .72, (tall ? 12.6 : 7.6) + ptr.sy * .3, Math.cos(r) * z * .78); cam.lookAt(0, .2, 0); cam.updateProjectionMatrix(); } };
+      minute.position.y = (1 - hk) * 9; minute.rotation.set(0, -(h % 1) * 2 * Math.PI - (1 - hk) * 7, (1 - hk) * -1.2);   // both hands are true: one full turn of the long one for every hour
+      const r = (p - .5) * .55 + ptr.sx * .08, z = tall ? 16.6 : 8.9; cam.fov = tall ? 40 : 38; cam.position.set(Math.sin(r) * z * .72, (tall ? 12 : 7.6) + ptr.sy * .3, Math.cos(r) * z * .78); cam.lookAt(0, .2, 0); cam.updateProjectionMatrix(); } };
 }
 
 /* ---------- 6. One hundred seats fall into rows ---------- */

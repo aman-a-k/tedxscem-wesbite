@@ -4,7 +4,7 @@
 *{box-sizing:border-box;min-width:0;margin:0}
 html{background:#000;scroll-padding-top:var(--bar);-webkit-text-size-adjust:100%}
 body{color:#fff;font:400 18px/1.55 Bric,system-ui,sans-serif;overflow-x:clip}
-#paper{position:fixed;left:0;top:var(--bar);width:100%;height:calc(100vh - var(--bar));height:calc(100lvh - var(--bar));z-index:0;pointer-events:none}
+#paper{transition:opacity .5s;position:fixed;left:0;top:var(--bar);width:100%;height:calc(100vh - var(--bar));height:calc(100lvh - var(--bar));z-index:0;pointer-events:none}
 main,footer{position:relative;z-index:1}main{padding-top:var(--bar)}
 img{max-width:100%;height:auto;display:block}
 a{color:inherit;text-underline-offset:.2em;text-decoration-thickness:1px}a:hover{text-decoration-thickness:3px}
@@ -172,3 +172,10 @@ html:not(.live) .who{display:grid;grid-template-columns:minmax(0,300px) minmax(0
 @media(max-width:1140px){header nav a.btn{align-self:start;margin-top:22px;min-height:52px;font:500 18px/1 Bric,system-ui,sans-serif;padding:0 26px;border:0}}
 .is{font:600 18px/1.4 Bric,system-ui,sans-serif!important;letter-spacing:0!important}.roll li p+p{margin-top:8px;max-width:38em}
 .roll li[id]{scroll-margin-top:80px}
+
+/* while the 3D loads, the first screen already shows its words, in the same place */
+.wait #paper{opacity:0}
+.live .start h1{position:absolute;inset:auto 0 calc(100% + 7svh);width:auto;height:auto;clip-path:none;text-align:center;text-transform:uppercase;font-size:min(12.4vw,15svh);line-height:1;opacity:0;transition:opacity .35s;pointer-events:none}
+.wait .start h1{opacity:1}.start h1 span:not(.sr){display:block}.start h1 b{font-weight:400;color:var(--red)}
+@media(max-aspect-ratio:9/10){.live .start h1{bottom:calc(100% + 17svh)}}
+.lead .datum p{margin-top:8px}
