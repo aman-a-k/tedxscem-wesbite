@@ -24,16 +24,18 @@ function split(h) {   // a heading becomes words that can move on their own. Scr
   return words.map((w, i) => { if (i) h.append(' '); const s = document.createElement('span'); s.className = 'w'; s.textContent = w; h.append(s); return s; });
 }
 function arrive() {
-  const settle = m => { m.classList.remove('up', 'drop', 'fold', 'in'); m.style.animationDelay = ''; };
+  const settle = m => { m.classList.remove('up', 'drop', 'fold', 'wipe', 'in'); m.style.animationDelay = ''; };
   const look = new IntersectionObserver(es => {
     for (const e of es) if (e.isIntersecting) { look.unobserve(e.target); for (const m of e.target.moves) { m.classList.add('in'); m.addEventListener('animationend', x => { if (x.target === m) settle(m); }); } }
-  }, { rootMargin: '9999px 0px -9% 0px' });
+  }, { rootMargin: '9999px 0px -45px 0px' });
   const add = (el, list, kind, gap = 70) => {
     if (!list.length || el.getBoundingClientRect().top < innerHeight) return;
     list.forEach((m, i) => { m.classList.add(kind); m.style.animationDelay = `${Math.min(i * gap, 700)}ms`; });
     (el.moves ||= []).push(...list); look.observe(el);
   };
-  $$('.text h2, main>section:not(.tall):not(.red) h2, .half h1, .half h2').forEach(h => { if (h.getBoundingClientRect().top >= innerHeight) add(h, split(h), 'drop', 65); });
+  $$('.text h2, main>section:not(.tall):not(.red) h2, .half h1, .half h2').filter(h => !h.closest('.person')).forEach(h => { if (h.getBoundingClientRect().top >= innerHeight) add(h, split(h), 'drop', 65); });
+  $$('.faces li').forEach((e, i) => { add(e, $$('.shot', e), 'wipe'); add(e, $$('b', e), 'up'); [...(e.moves || [])].forEach(m => { m.style.animationDelay = `${i % 4 * 90}ms`; }); });
+  $$('.person').forEach(e => { const [h] = $$('h2', e); add(e, $$('.shot', e), 'wipe'); if (e.getBoundingClientRect().top >= innerHeight) add(h, split(h), 'drop', 65); $$('div>p', e).forEach(q => add(q, [q], 'up')); });
   $$('.join').forEach(u => add(u, [...u.children], 'fold', 130));
   $$('.faq, .roll, .plain, .watch, .day, .half dl, .cols, tbody, footer nav, .legal .wrap').forEach(u => add(u, [...u.children].filter(c => !c.matches('.mark, h1')), 'up'));
   $$('.split>div:not(.faq), .half').forEach(u => $$(':scope>p, :scope>h3, :scope>a', u).forEach(e => add(e, [e], 'up')));
