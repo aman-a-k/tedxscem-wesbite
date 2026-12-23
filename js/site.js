@@ -63,7 +63,7 @@ async function start() {
   const items = $$('[data-scene]').map(el => ({ el, s: SCENES[el.dataset.scene](el, gl), beats: [], from: (el.dataset.part || '0,1').split(',').map(Number) }));
   items.forEach(it => {
     $$('[data-who]', it.el).forEach((a, k) => { a.dataset.at = it.s.at(k).join(); });
-    it.beats = $$('.beat', it.el).map(el => ({ el, o: +el.dataset.at.startsWith('0,'), v: 0, at: el.dataset.at.split(',').map(Number), calm: el.matches('.who'), bits: el.dataset.at.startsWith('0,') ? [] : el.matches('.who') ? [...el.children].filter(e => e.tagName !== 'IMG') : el.matches('.names') ? [...el.children] : $$('h2,h3', el).flatMap(split) }));
+    it.beats = $$('.beat', it.el).map(el => ({ el, o: +el.dataset.at.startsWith('0,'), v: 0, at: el.dataset.at.split(',').map(Number), calm: el.matches('.who'), bits: el.dataset.at.startsWith('0,') ? [] : el.matches('.who') ? [...el.children].filter(e => e.tagName !== 'IMG') : el.matches('.names') ? [] : $$('h2,h3', el).flatMap(split) }));
   });
   // the part of the screen that the words of a scene leave free
   function free(it, w, h) {

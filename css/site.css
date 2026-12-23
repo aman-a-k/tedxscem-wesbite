@@ -37,7 +37,7 @@ header nav a:hover{border-color:#fff}header nav a[aria-current]{border-color:var
 .start{bottom:clamp(22px,4.4vh,46px);display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px 40px;font-size:clamp(18px,1.4vw,22px);line-height:1.4}
 .datum{bottom:clamp(24px,7vh,80px);text-align:center;font-size:clamp(18px,1.6vw,25px)}.datum .btn{margin:20px 0}
 #idea{height:460vh;height:460svh}#stage{height:380vh;height:380svh}#speakers{height:950vh;height:950svh}#programme{height:440vh;height:440svh}#seats{height:380vh;height:380svh}#past{height:320vh;height:320svh}
-.names{bottom:6vh;display:grid;grid-template-columns:repeat(4,auto);justify-content:center;gap:4px clamp(24px,4vw,70px);text-align:center;font-size:clamp(17px,1.45vw,22px);font-weight:600}.names a{display:inline-block;padding:6px 0;text-decoration:none}.names a:hover{text-decoration:underline}
+.names{bottom:6vh;display:grid;grid-template:repeat(2,auto)/repeat(4,auto);grid-auto-flow:column;justify-content:center;gap:4px clamp(24px,4vw,70px);text-align:center;font-size:clamp(17px,1.45vw,22px);font-weight:600}.names a{display:inline-block;padding:6px 0;text-decoration:none}.names a:hover{text-decoration:underline}
 .who{left:auto;right:var(--gut);width:min(40vw,620px);top:calc(50% + var(--bar)/2);translate:0 -50%}
 .who h3{font:600 clamp(20px,1.6vw,26px)/1.25 Bric,system-ui,sans-serif;letter-spacing:0}.role{font-size:17px;line-height:1.4;margin-top:4px}.leap{font-size:clamp(27px,2.75vw,46px);line-height:1.16;margin-block:clamp(16px,3vh,32px)}.who p:not(.leap):not(.role){font-size:clamp(17px,1.25vw,20px);line-height:1.5}
 .who img,.readon{display:none}
@@ -103,7 +103,7 @@ footer nav a{display:block;padding:8px 0;text-decoration:none;overflow-wrap:anyw
   .who,.half,.half.right{left:var(--gut);right:var(--gut);width:auto;top:auto;bottom:max(20px,3svh);translate:none}
   .role{font-size:16px}.leap{font-size:clamp(23px,6vw,42px);margin-block:10px}.who p:not(.leap):not(.role){font-size:clamp(16px,2svh,21px);line-height:1.42}
   .half h1,.half h2{font-size:clamp(25px,6.6vw,52px)}#seats .btns .line{display:none}.half>*+*{margin-top:12px}dl{gap:6px 18px}
-  .day{font-size:clamp(16px,2svh,22px);line-height:1.25}.day li{padding-block:3px}.names{grid-template-columns:repeat(2,auto);gap:0 26px;font-size:16px}
+  .day{font-size:clamp(16px,2svh,22px);line-height:1.25}.day li{padding-block:3px}.names{grid-template:repeat(4,auto)/repeat(2,auto);gap:0 26px;font-size:16px}
   .start{display:block}.start .btns{margin-top:18px}
 }
 @media(max-height:560px) and (orientation:landscape){
